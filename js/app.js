@@ -16,7 +16,7 @@
   const STORAGE_KEY = 'telegram-web-v1';
   const sb = window.supabaseClient || null;
   const REMOTE = Boolean(sb);
-  const MSG_SELECT = '*, sender:profiles(display_name), reads:message_reads(user_id)';
+  const MSG_SELECT = '*, sender:profiles!sender_id(display_name), reads:message_reads(user_id)';
   const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
   const now = Date.now();
@@ -561,7 +561,7 @@
   async function loadRemoteChats() {
     const { data, error } = await sb
       .from('chat_members')
-      .select('role, chat:chats(*, members:chat_members(user_id, profile:profiles(display_name, avatar_url)))')
+      .select('role, chat:chats!chat_id(*, members:chat_members(user_id, profile:profiles!user_id(display_name, avatar_url)))')
       .eq('user_id', state.user.id);
     if (error) throw error;
 
