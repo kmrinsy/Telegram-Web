@@ -247,6 +247,17 @@
   const authEmail = $('#authEmail');
   const authSubmit = $('#authSubmit');
   const authStatus = $('#authStatus');
+  const authName = $('#authName');
+  const authPassword = $('#authPassword');
+  const authToggle = $('#authToggle');
+  const authMagic = $('#authMagic');
+  const authTitle = $('#authTitle');
+  const authHint = $('#authHint');
+  const pickerEl = $('#picker');
+  const pickerTitle = $('#pickerTitle');
+  const pickerSearch = $('#pickerSearch');
+  const pickerList = $('#pickerList');
+  const pickerClose = $('#pickerClose');
   const meNameEl = $('#meName');
   const meAvatarEl = $('#meAvatar');
   const folderButtons = $$('.folder');
@@ -264,7 +275,9 @@
     typing: new Set(),
     pendingReplies: new Set(),
     user: null,
-    channels: []
+    channels: [],
+    authMode: 'signin',
+    pickerHandler: null
   };
 
   /* ------------------------------------------------------------------ */
@@ -791,12 +804,57 @@
     }
   }
 
-  async function newDirectChat() {
-    const term = window.prompt('Start a chat with (username or name)');
-    if (!term) return;
+  /* People picker: searchable directory of registered users. */
+  let pickerTimer = null;
+
+  async function renderPicker() {
+    const term = pickerSearch.value.trim();
+    let query = sb.from('profiles')
+      .select('id, display_name, username, avatar_url')
+      .neq('id', state.user.id)
+      .order('display_name', { ascending: true })
+      .limit(30);
+    if (term && !/[%*,()]/.test(term)) query = query.ilike('display_name', `%${term}%`);
+    const { data, error } = await query;
+    if (error) {
+      pickerList.innerHTML = `<div class="picker__empty">${escapeHTML(error.message)}</div>`;
+      return;
+    }
+    if (!data || !data.length) {
+      pickerList.innerHTML = '<div class="picker__empty">No people found yet. Ask your friends to create an account.</div>';
+      return;
+    }
+    pickerList.innerHTML = data.map((p) => {
+      const colors = PALETTE[hashIndex(p.id, PALETTE.length)];
+      return `<button type="button" class="chat-item" data-pick="${escapeHTML(p.id)}">
+        <div class="avatar" style="--a1:${colors[0]};--a2:${colors[1]}"><span class="avatar__initials">${escapeHTML(initials(p.display_name))}</span>${avatarImg({ avatarUrl: p.avatar_url })}</div>
+        <div class="chat-item__body"><div class="chat-item__top"><span class="chat-item__name">${escapeHTML(p.display_name)}</span></div></div>
+      </button>`;
+    }).join('');
+    pickerList._profiles = new Map(data.map((p) => [p.id, p]));
+  }
+
+  function openPicker(title, handler) {
+    state.pickerHandler = handler;
+    pickerTitle.textContent = title;
+    pickerSearch.value = '';
+    pickerList.innerHTML = '';
+    pickerEl.hidden = false;
+    renderPicker();
+    pickerSearch.focus();
+  }
+
+  function closePicker() {
+    pickerEl.hidden = true;
+    state.pickerHandler = null;
+  }
+
+  function newDirectChat() {
+    openPicker('New chat', startDirectWith);
+  }
+
+  async function startDirectWith(profile) {
     try {
-      const profile = await findProfile(term);
-      if (!profile) { toast('No user found with that name.'); return; }
       if (profile.id === state.user.id) { toast('That is you. Use Saved Messages.'); return; }
 
       const existing = state.chats.find((chat) => chat.type === 'direct' && chat.members.some((m) => m.id === profile.id));
@@ -820,23 +878,21 @@
       toast('Members can only be added to groups.');
       return;
     }
-    const term = window.prompt('Add member (username or name)');
-    if (!term) return;
-    try {
-      const profile = await findProfile(term);
-      if (!profile) { toast('No user found with that name.'); return; }
-      if (chat.members.some((m) => m.id === profile.id)) { toast('Already a member.'); return; }
-      const { error } = await sb
-        .from('chat_members')
-        .insert({ chat_id: chat.id, user_id: profile.id, role: 'member' });
-      if (error) throw error;
-      toast(`${profile.display_name} added.`);
-      await reloadChats();
-      const updated = getActiveChat();
-      if (updated) fillChatHeader(updated);
-    } catch (error) {
-      toast(`Could not add member: ${error.message}`);
-    }
+    openPicker('Add member', async (profile) => {
+      try {
+        if (chat.members.some((m) => m.id === profile.id)) { toast('Already a member.'); return; }
+        const { error } = await sb
+          .from('chat_members')
+          .insert({ chat_id: chat.id, user_id: profile.id, role: 'member' });
+        if (error) throw error;
+        toast(`${profile.display_name} added.`);
+        await reloadChats();
+        const updated = getActiveChat();
+        if (updated) fillChatHeader(updated);
+      } catch (error) {
+        toast(`Could not add member: ${error.message}`);
+      }
+    });
   }
 
   async function signOut() {
@@ -844,11 +900,49 @@
     window.location.reload();
   }
 
-  async function sendMagicLink(event) {
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    const signup = mode === 'signup';
+    authName.hidden = !signup;
+    authTitle.textContent = signup ? 'Create your account' : 'Sign in to Telegram';
+    authHint.textContent = signup ? 'Pick a name, then use your email and a password (6+ characters).' : 'Enter your email and password to continue.';
+    authSubmit.textContent = signup ? 'Create account' : 'Sign in';
+    authToggle.textContent = signup ? 'Already have an account? Sign in' : 'New here? Create an account';
+    authPassword.autocomplete = signup ? 'new-password' : 'current-password';
+    authStatus.textContent = '';
+  }
+
+  async function handleAuth(event) {
     event.preventDefault();
     const email = authEmail.value.trim();
+    const password = authPassword.value;
+    const signup = state.authMode === 'signup';
+    if (!/^\S+@\S+\.\S+$/.test(email)) { authStatus.textContent = 'Enter a valid email address.'; return; }
+    if (password.length < 6) { authStatus.textContent = 'Password must be at least 6 characters.'; return; }
+    const displayName = authName.value.trim();
+    if (signup && !displayName) { authStatus.textContent = 'Please enter your name.'; return; }
+
+    authSubmit.disabled = true;
+    authStatus.textContent = signup ? 'Creating your account…' : 'Signing in…';
+    const result = signup
+      ? await sb.auth.signUp({ email, password, options: { data: { display_name: displayName } } })
+      : await sb.auth.signInWithPassword({ email, password });
+    authSubmit.disabled = false;
+
+    if (result.error) {
+      authStatus.textContent = result.error.message;
+    } else if (signup && !result.data.session) {
+      authStatus.textContent = 'Account created. If this email is already registered, sign in instead.';
+    } else {
+      authStatus.textContent = '';
+      authPassword.value = '';
+    }
+  }
+
+  async function sendMagicLink() {
+    const email = authEmail.value.trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
-      authStatus.textContent = 'Enter a valid email address.';
+      authStatus.textContent = 'Enter your email address first.';
       return;
     }
     authSubmit.disabled = true;
@@ -1137,11 +1231,29 @@
       if (file) handleAttach(file);
     });
 
-    authForm.addEventListener('submit', sendMagicLink);
+    authForm.addEventListener('submit', handleAuth);
+    authToggle.addEventListener('click', () => setAuthMode(state.authMode === 'signup' ? 'signin' : 'signup'));
+    authMagic.addEventListener('click', sendMagicLink);
+
+    pickerClose.addEventListener('click', closePicker);
+    pickerEl.addEventListener('click', (event) => { if (event.target === pickerEl) closePicker(); });
+    pickerSearch.addEventListener('input', () => {
+      window.clearTimeout(pickerTimer);
+      pickerTimer = window.setTimeout(renderPicker, 250);
+    });
+    pickerList.addEventListener('click', (event) => {
+      const item = event.target.closest('[data-pick]');
+      const profile = item && pickerList._profiles && pickerList._profiles.get(item.dataset.pick);
+      const handler = state.pickerHandler;
+      if (!profile || !handler) return;
+      closePicker();
+      handler(profile);
+    });
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         setMenu(false);
+        closePicker();
         if (isMobileView()) appEl.classList.remove('chat-open');
       }
     });
