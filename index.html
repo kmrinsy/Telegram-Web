@@ -131,12 +131,29 @@
       <div class="auth__logo" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="42" height="42" fill="currentColor"><path d="M4.8 18.6 20.4 12 4.8 5.4l.1 5.1L15.6 12 4.9 13.5z"/></svg>
       </div>
-      <h1>Sign in to Telegram</h1>
-      <p class="auth__hint">Enter your email and we will send you a magic sign-in link.</p>
+      <h1 id="authTitle">Sign in to Telegram</h1>
+      <p class="auth__hint" id="authHint">Enter your email and password to continue.</p>
+      <input class="auth__input" id="authName" type="text" autocomplete="nickname" maxlength="40" placeholder="Your name" aria-label="Your name" hidden>
       <input class="auth__input" id="authEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" aria-label="Email" required>
-      <button class="auth__btn" id="authSubmit" type="submit">Send magic link</button>
+      <input class="auth__input" id="authPassword" type="password" autocomplete="current-password" minlength="6" placeholder="Password" aria-label="Password" required>
+      <button class="auth__btn" id="authSubmit" type="submit">Sign in</button>
+      <button class="auth__link" id="authToggle" type="button">New here? Create an account</button>
+      <button class="auth__link" id="authMagic" type="button">Email me a sign-in link instead</button>
       <p class="auth__status" id="authStatus" role="status" aria-live="polite"></p>
     </form>
+  </div>
+
+  <div class="auth picker" id="picker" hidden>
+    <div class="picker__card" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+      <header class="picker__head">
+        <h2 id="pickerTitle">New chat</h2>
+        <button class="icon-btn" id="pickerClose" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <input class="auth__input" id="pickerSearch" type="search" autocomplete="off" placeholder="Search people by name" aria-label="Search people">
+      <div class="picker__list" id="pickerList"></div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
