@@ -849,3 +849,33 @@ svg { display: block; flex-shrink: 0; }
 .bubble__img { display: block; max-width: 100%; max-height: 320px; margin: 2px 0 4px; border-radius: 10px; object-fit: cover; }
 .bubble__audio { display: block; max-width: 100%; margin: 2px 0 4px; }
 .bubble__file { display: inline-block; margin: 2px 0 4px; color: inherit; text-decoration: underline; }
+
+.auth__link {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  padding: 4px 8px;
+}
+
+.auth__link:hover { text-decoration: underline; }
+
+.picker { z-index: 150; background: rgba(0, 0, 0, .55); }
+
+.picker__card {
+  width: min(100%, 420px);
+  max-height: min(80vh, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.picker__head { display: flex; align-items: center; justify-content: space-between; }
+.picker__head h2 { margin: 0 0 0 6px; font-size: 18px; }
+.picker__list { overflow-y: auto; min-height: 120px; }
+.picker__empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 14px; }
